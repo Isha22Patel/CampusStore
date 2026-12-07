@@ -1,0 +1,152 @@
+# CampusStore
+
+CampusStore is a mobile campus-essentials browsing application built with React Native, Expo, TypeScript, and Expo Router. Designed for university students, it provides a clean, fast interface to explore everyday campus items across Stationery, Snacks & Beverages, Study Accessories, Water Bottles, and Room Essentials.
+
+> **Note:** CampusStore is strictly a product-browsing interface. Cart checkout, payments, authentication, and persistent storage are intentionally excluded per the project specification.
+
+---
+
+## Features
+
+- **Campus Header & Safe Area Support:** Responsive horizontal Flexbox header showing the CampusStore brand, tagline (`"Ready for your next class"`), and campus location (`North Quad`).
+- **Controlled Search Preview:** Controlled `TextInput` using `useState` with a conditional **Clear** button and live `"Searching for: [query]"` preview banner.
+- **Responsive Category Grid:** Two-column Flexbox category layout rendered from typed `Category[]` data using `.map()` and reusable `CategoryCard` components.
+- **Stack & Tab Navigation:** Root `Stack` navigator managing bottom tabs (`Home` and `Explore`) and pushing dynamic `category/[id]` detail screens.
+- **Filtered Two-Column Product Grid:** `FlatList` with `numColumns={2}`, `columnWrapperStyle`, `ListHeaderComponent`, and `ListEmptyComponent` rendering reusable `ProductCard` items with `₹` pricing and safe image fallbacks.
+- **Distinct Edge-Case States:** Separate handling for invalid category IDs (`"Category not found"`) and valid categories with zero products (dashed empty-state card).
+- **Placeholder Add Action:** Pressing `ADD` on any product triggers a product-specific `Alert` announcing `"Cart functionality coming soon!"`.
+
+---
+
+## Technologies Used
+
+- **React Native** (Core components: `SafeAreaView` from `react-native-safe-area-context`, `View`, `Text`, `ScrollView`, `TextInput`, `Pressable`, `Image`, `Alert`, `FlatList`, `StyleSheet`)
+- **Expo** (`~58.1.2`)
+- **Expo Router** (`~58.0.35` — `Stack`, `Tabs`, `useRouter`, `useLocalSearchParams`)
+- **TypeScript / TSX** (strict mode enabled)
+
+---
+
+## Installation & Execution
+
+1. **Navigate to the project directory:**
+   ```bash
+   cd CampusStore
+   ```
+
+2. **Install dependencies (if not already installed):**
+   ```bash
+   npm install
+   ```
+
+3. **Run TypeScript type-checking:**
+   ```bash
+   npx tsc --noEmit
+   ```
+
+4. **Start the Expo development server:**
+   ```bash
+   npx expo start
+   ```
+
+5. **Open the application:**
+   - Scan the QR code using **Expo Go** on Android or iOS.
+   - Or press `a` for Android Emulator, `i` for iOS Simulator, or `w` for Web.
+
+---
+
+## Folder Structure
+
+```text
+CampusStore/
+├── assets/
+│   └── images/
+│       └── tabIcons/
+│           ├── home.png
+│           └── explore.png
+├── src/
+│   ├── app/
+│   │   ├── _layout.tsx            # Root Stack navigator (tabs + category/[id])
+│   │   ├── (tabs)/
+│   │   │   ├── _layout.tsx        # Bottom Tab navigator (Home + Explore)
+│   │   │   ├── index.tsx          # Home screen (header, controlled search, category grid)
+│   │   │   └── explore.tsx        # Explore tab (campus store hours, pickup desk & info)
+│   │   └── category/
+│   │       └── [id].tsx           # Dynamic category detail screen (FlatList + states)
+│   ├── components/
+│   │   ├── CategoryCard.tsx       # Reusable category card with image error fallback
+│   │   └── ProductCard.tsx        # Reusable product card with ₹ price & ADD button
+│   └── data/
+│       ├── categories.ts          # Category type definition & typed category array
+│       └── products.ts            # Product type definition & typed product array
+├── app.json
+├── package.json
+├── tsconfig.json
+└── README.md
+```
+
+---
+
+## Navigation Flow
+
+```text
+Root Stack (_layout.tsx)
+├── (tabs) [_layout.tsx — headerShown: false]
+│   ├── index.tsx ("Home")
+│   │   └── Press CategoryCard
+│   │         ──▶ router.push({ pathname: '/category/[id]', params: { id: category.id } })
+│   └── explore.tsx ("Explore")
+└── category/[id].tsx ("Category" — dynamic Stack title: category?.name ?? 'Category')
+    └── Back button / Go Back ──▶ Returns to previous tab screen
+```
+
+---
+
+## TypeScript Models & `categoryId` Relationship
+
+### `Category` (`src/data/categories.ts`)
+```ts
+export type Category = {
+  id: string;
+  name: string;
+  image: string;
+};
+```
+
+### `Product` (`src/data/products.ts`)
+```ts
+export type Product = {
+  id: string;
+  categoryId: string;
+  name: string;
+  price: number;
+  quantity: string;
+  image: string;
+};
+```
+
+### How `categoryId` Connects Categories and Products
+Each `Category` has a unique `id` (for example, `'stationery'`, `'snacks'`, `'study-accessories'`, `'water-bottles'`, `'room-essentials'`). Every `Product` stores a `categoryId` string that references one of those `Category.id` values.
+
+When a student taps a category on the Home screen, Expo Router passes `category.id` as the `[id]` route parameter to `src/app/category/[id].tsx`:
+1. `categories.find((item) => item.id === id)` locates the single matching category object (or `undefined` if the ID is invalid).
+2. `products.filter((product) => product.categoryId === id)` collects all products belonging to that category so they can be rendered inside `FlatList`.
+
+---
+
+## Testing Scenarios
+
+| Test Case | Steps | Expected Result |
+|---|---|---|
+| Open app | Launch CampusStore | Opens directly to Home tab with CampusStore header, search bar, and 5 category cards |
+| Type in search | Enter `"notebook"` in search bar | Clear button appears; `"Searching for: notebook"` preview renders |
+| Clear search | Tap `Clear` button | Search input empties; Clear button and search preview disappear |
+| Open valid category | Tap `Stationery` on Home | Navigates to `/category/stationery`; header shows `Stationery`; 3 products render in 2 columns |
+| Open invalid ID | Open `/category/unknown-id` | Displays `"Category not found"` view with `Go Back` button; app does not crash |
+| Valid empty category | Temporarily filter `categoryProducts` to `[]` or add a category with 0 products | Displays dashed `"No products available yet"` empty-state card via `ListEmptyComponent` |
+| Press `ADD` | Tap `ADD` on any product card | Displays `Alert` with the exact product name and `"Cart functionality coming soon!"` |
+| Back navigation | Tap header Back button on category screen | Returns cleanly to the Home tab |
+| Switch tabs | Tap `Explore` tab, then `Home` tab | Both tab screens render cleanly and preserve navigation state |
+| Image failure fallback | Provide an unreachable image URL | `onError` triggers fallback box with item initials; app does not crash |
+
+---
