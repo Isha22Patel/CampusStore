@@ -7,11 +7,11 @@ import { categories } from '@/data/categories';
 import { Product, products } from '@/data/products';
 
 const categoryDescriptions: Record<string, string> = {
-  stationery: 'Notebooks, pens, and study supplies ready for lectures and labs.',
-  snacks: 'Quick energy bites and chilled drinks for busy campus breaks.',
-  'study-accessories': 'Practical desk gear to keep late-night study sessions comfortable.',
-  'water-bottles': 'Reusable bottles and insulated flasks built for long days on campus.',
-  'room-essentials': 'Everyday dorm and hostel items to keep your space organized.',
+  '3': 'Notebooks, pens, and study supplies ready for lectures and labs.',
+  '4': 'Quick energy bites and chilled drinks for busy campus breaks.',
+  '5': 'Practical desk gear to keep late-night study sessions comfortable.',
+  '6': 'Reusable bottles and insulated flasks built for long days on campus.',
+  '7': 'Everyday dorm and hostel items to keep your space organized.',
 };
 
 export default function CategoryScreen() {

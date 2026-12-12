@@ -258,3 +258,34 @@ Set two Postman headers on every request (never commit actual values):
 ![Postman GET products filtered by category_id](image-12.png)
 ![Postman PATCH denied with 401 permission denied](image-13.png)
 ![Postman GET confirming price unchanged](image-14.png)
+
+---
+
+## Live Categories & Supabase SDK Setup (Assignment 9)
+
+Home now fetches campus categories directly from Supabase using `@supabase/supabase-js`.
+
+### Environment Setup (`.env`)
+Copy `.env.example` to `.env` in `CampusStore/` and fill in your Supabase **Project URL** and **Publishable key** (`.env` is gitignored and must never be committed):
+
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+EXPO_PUBLIC_SUPABASE_KEY=your-publishable-key
+```
+
+### Key Implementation Details
+- **`utils/supabase.ts`:** Reads `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` and exports `supabase` plus `supabaseConfigError` so missing configuration renders a clear on-screen error instead of crashing.
+- **`src/types/category.ts`:** Houses the `Category` type (`id: string`, `name: string`, `image: string`).
+- **`src/app/(tabs)/index.tsx`:** Uses `useState` and `useEffect` (with an `isMounted` cleanup guard) to select `id, name, image` ordered by `id`, normalize numeric IDs to strings (`String(item.id)`), and render distinct loading, error (with Retry), empty catalogue, and live `CategoryCard` grid states.
+- **Intermediate A9 Checkpoint:** `src/app/category/[id].tsx` temporarily retains A5 local product data aligned to the seeded database category IDs (`3`–`7`). Full migration of `CategoryScreen` and removal of `src/data/` is completed in Assignment 10.
+
+### Milestone Change Summary (A9)
+- Installed `@supabase/supabase-js` and created `utils/supabase.ts` using `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` with non-crashing missing-config error handling.
+- Moved `Category` to `src/types/category.ts` and updated `CategoryCard` to use the typed model.
+- Updated `HomeScreen` (`src/app/(tabs)/index.tsx`) to fetch live categories from Supabase inside `useEffect` with cleanup, ID string normalization, and loading, error/retry, and empty states.
+
+### Assignment 9 Verification Screenshots
+![Missing .env configuration error state](image-15.png)
+![Live categories fetched from Supabase on Home screen](image-16.png)
+
+

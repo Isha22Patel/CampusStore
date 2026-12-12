@@ -7,20 +7,21 @@ export type Product = {
   image: string;
 };
 
+// Temporary A9 checkpoint data aligned to seeded Supabase category IDs (removed in A10).
 export const products: Product[] = [
-  // Stationery
+  // Stationery (DB id: 3)
   {
     id: 'prod-notebook-spiral',
-    categoryId: 'stationery',
+    categoryId: '3',
     name: 'Campus Ruled Spiral Notebook',
     price: 120,
     quantity: '200 Pages (A4)',
     image:
-      'https://images.unsplash.com/photo-1531346878377-a5be20888e57?auto=format&fit=crop&w=600&q=80',
+      'https://images.unsplash.com/photo-1519682337058-a94d519337bc?auto=format&fit=crop&w=600&q=80',
   },
   {
     id: 'prod-gel-pens',
-    categoryId: 'stationery',
+    categoryId: '3',
     name: 'Smooth Ink Gel Pen Set',
     price: 95,
     quantity: 'Pack of 5',
@@ -29,7 +30,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-sticky-notes',
-    categoryId: 'stationery',
+    categoryId: '3',
     name: 'Pastel Sticky Index Tabs',
     price: 65,
     quantity: '300 Sheets',
@@ -37,10 +38,10 @@ export const products: Product[] = [
       'https://images.unsplash.com/photo-1586281380349-632531db7ed4?auto=format&fit=crop&w=600&q=80',
   },
 
-  // Snacks & Beverages
+  // Snacks & Beverages (DB id: 4)
   {
     id: 'prod-cold-coffee',
-    categoryId: 'snacks',
+    categoryId: '4',
     name: 'Iced Classic Cold Coffee',
     price: 55,
     quantity: '250 ml Can',
@@ -49,7 +50,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-trail-mix',
-    categoryId: 'snacks',
+    categoryId: '4',
     name: 'Roasted Nut & Berry Trail Mix',
     price: 110,
     quantity: '150 g Pouch',
@@ -57,10 +58,10 @@ export const products: Product[] = [
       'https://images.unsplash.com/photo-1599599810769-bcde5a160d32?auto=format&fit=crop&w=600&q=80',
   },
 
-  // Study Accessories
+  // Study Accessories (DB id: 5)
   {
     id: 'prod-desk-lamp',
-    categoryId: 'study-accessories',
+    categoryId: '5',
     name: 'Rechargeable LED Study Lamp',
     price: 499,
     quantity: '1 Unit (USB-C)',
@@ -69,7 +70,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-laptop-stand',
-    categoryId: 'study-accessories',
+    categoryId: '5',
     name: 'Foldable Aluminum Laptop Stand',
     price: 649,
     quantity: '1 Unit + Pouch',
@@ -77,10 +78,10 @@ export const products: Product[] = [
       'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&w=600&q=80',
   },
 
-  // Water Bottles
+  // Water Bottles (DB id: 6)
   {
     id: 'prod-steel-flask',
-    categoryId: 'water-bottles',
+    categoryId: '6',
     name: 'Insulated Stainless Steel Flask',
     price: 449,
     quantity: '750 ml',
@@ -89,7 +90,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-sports-sipper',
-    categoryId: 'water-bottles',
+    categoryId: '6',
     name: 'Matte Tritan Campus Sipper',
     price: 279,
     quantity: '1 Litre',
@@ -97,10 +98,10 @@ export const products: Product[] = [
       'https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=600&q=80',
   },
 
-  // Room Essentials
+  // Room Essentials (DB id: 7)
   {
     id: 'prod-laundry-bag',
-    categoryId: 'room-essentials',
+    categoryId: '7',
     name: 'Foldable Mesh Laundry Hamper',
     price: 299,
     quantity: '1 Basket (45 L)',
@@ -109,7 +110,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-mug-set',
-    categoryId: 'room-essentials',
+    categoryId: '7',
     name: 'Ceramic Hostel Coffee Mug',
     price: 185,
     quantity: '320 ml',

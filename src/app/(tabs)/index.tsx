@@ -1,16 +1,70 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CategoryCard } from '@/components/CategoryCard';
-import { Category, categories } from '@/data/categories';
+import { Category } from '@/types/category';
+import { supabase, supabaseConfigError } from '../../../utils/supabase';
 
 export default function HomeScreen() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   const trimmedQuery = searchQuery.trim();
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadCategories() {
+      if (supabaseConfigError || !supabase) {
+        if (isMounted) {
+          setErrorMessage(supabaseConfigError ?? 'Supabase client is not configured.');
+          setCategories([]);
+          setIsLoading(false);
+        }
+        return;
+      }
+
+      setIsLoading(true);
+      setErrorMessage(null);
+
+      const { data, error } = await supabase
+        .from('category')
+        .select('id, name, image')
+        .order('id', { ascending: true });
+
+      if (!isMounted) {
+        return;
+      }
+
+      if (error) {
+        setErrorMessage(error.message || 'Unable to load categories from Supabase.');
+        setCategories([]);
+        setIsLoading(false);
+        return;
+      }
+
+      const normalizedCategories: Category[] = (data ?? []).map((item) => ({
+        id: String(item.id),
+        name: item.name ?? 'Unnamed Category',
+        image: item.image ?? '',
+      }));
+
+      setCategories(normalizedCategories);
+      setIsLoading(false);
+    }
+
+    loadCategories();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [retryCount]);
 
   function handleClearSearch() {
     setSearchQuery('');
@@ -18,6 +72,10 @@ export default function HomeScreen() {
 
   function handleCategoryPress(category: Category) {
     router.push({ pathname: '/category/[id]', params: { id: category.id } });
+  }
+
+  function handleRetry() {
+    setRetryCount((prev) => prev + 1);
   }
 
   return (
@@ -77,15 +135,44 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        <View style={styles.categoryGrid}>
-          {categories.map((category) => (
-            <CategoryCard
-              key={category.id}
-              category={category}
-              onPress={() => handleCategoryPress(category)}
-            />
-          ))}
-        </View>
+        {isLoading ? (
+          <View style={styles.statusCard}>
+            <Text style={styles.statusTitle}>Loading categories...</Text>
+            <Text style={styles.statusText}>
+              Fetching the latest campus categories from Supabase.
+            </Text>
+          </View>
+        ) : errorMessage ? (
+          <View style={[styles.statusCard, styles.errorCard]}>
+            <Text style={styles.errorBadge}>CONNECTION ERROR</Text>
+            <Text style={styles.statusTitle}>Could not load categories</Text>
+            <Text style={styles.statusText}>{errorMessage}</Text>
+            <Pressable
+              onPress={handleRetry}
+              style={({ pressed }) => [styles.retryButton, pressed && styles.clearButtonPressed]}
+            >
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : categories.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyBadge}>EMPTY CATALOGUE</Text>
+            <Text style={styles.statusTitle}>No categories available</Text>
+            <Text style={styles.statusText}>
+              There are currently no campus categories published in the catalogue.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.categoryGrid}>
+            {categories.map((category) => (
+              <CategoryCard
+                key={category.id}
+                category={category}
+                onPress={() => handleCategoryPress(category)}
+              />
+            ))}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -211,5 +298,62 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+  },
+  statusCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E5E0D5',
+    padding: 20,
+    gap: 6,
+  },
+  errorCard: {
+    backgroundColor: '#FFF7F5',
+    borderColor: '#E7B4A8',
+  },
+  errorBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B4432C',
+    letterSpacing: 0.8,
+  },
+  emptyCard: {
+    backgroundColor: '#FFF9F3',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#E8B892',
+    padding: 22,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#D96B27',
+    letterSpacing: 0.8,
+  },
+  statusTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1B3B2B',
+  },
+  statusText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#5C6B63',
+  },
+  retryButton: {
+    alignSelf: 'flex-start',
+    marginTop: 8,
+    backgroundColor: '#1B3B2B',
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+  },
+  retryButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });
