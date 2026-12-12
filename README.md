@@ -213,3 +213,48 @@ Reproducible catalogue seeding and verification queries are stored in [`database
 ![alt text](image-8.png)
 
 ![alt text](image-9.png)
+
+---
+
+## Data API Security & Postman Verification (Assignment 8)
+
+CampusStore's Data API permissions and RLS policies are saved in [`database/permissions.sql`](database/permissions.sql).
+
+### Security Model: Exposure vs Privileges vs Row Policies
+1. **Table Exposure (Data API):** Exposes the `public` schema tables (`category` and `products`) over Supabase's REST Data API. Exposure alone only makes the endpoints reachable; it does not grant access by itself.
+2. **Operation Privileges (`GRANT` / `REVOKE`):** Controls *what SQL actions* the `anon` and `authenticated` roles may perform on each table. `REVOKE ALL` followed by `GRANT SELECT` gives public client roles read-only access and blocks `INSERT`, `UPDATE`, and `DELETE` at the table-privilege level.
+3. **Row-Level Security (`RLS` Policies):** Controls *which rows* are visible when a permitted `SELECT` runs.
+   - `public.category`: `USING (true)` allows reading all public campus categories.
+   - `public.products`: `USING (is_available = true)` exposes only available products.
+
+### Why Secret Keys & Passwords Never Belong in Clients
+Mobile apps ship their JavaScript bundles and `EXPO_PUBLIC_*` environment variables directly to user devices, where anyone can inspect them. The **publishable (anon) key** is safe for client apps because database `GRANT`s and `RLS` policies restrict it to read-only public rows. By contrast, the **database password** and **service-role / secret key** bypass RLS and have full write privileges, so they must never appear in mobile code, Postman public collections, screenshots, or Git commits.
+
+### Postman Verification Checklist (Redacted)
+Set two Postman headers on every request (never commit actual values):
+- `apikey: <SUPABASE_PUBLISHABLE_KEY>`
+- `Authorization: Bearer <SUPABASE_PUBLISHABLE_KEY>`
+
+1. **GET all categories:**
+   `GET <SUPABASE_URL>/rest/v1/category?select=*&order=id.asc` → `200 OK`, returns 5 categories.
+2. **GET all available products:**
+   `GET <SUPABASE_URL>/rest/v1/products?select=*&order=id.asc` → `200 OK`, returns 16 available products.
+3. **GET products by category ID (e.g. `3` for Stationery):**
+   `GET <SUPABASE_URL>/rest/v1/products?category_id=eq.3&select=*&order=id.asc` → `200 OK`, returns only Stationery items.
+4. **GET products priced below ₹100 sorted ascending:**
+   `GET <SUPABASE_URL>/rest/v1/products?price=lt.100&order=price.asc&select=id,name,price,quantity` → `200 OK`.
+5. **Denied write test (no-op price change attempt):**
+   `PATCH <SUPABASE_URL>/rest/v1/products?id=eq.3` with JSON body `{"price": 1}` → Denied (`401`/`403`, PostgreSQL permission error `42501`); subsequent `GET` confirms price remains `120`.
+6. **Availability policy test (`is_available`):**
+   Temporarily set `is_available = FALSE` for one product in SQL Editor, confirm `GET` omits it, then restore `is_available = TRUE`.
+
+### Milestone Change Summary (A8)
+- Added `database/permissions.sql` revoking write privileges from `anon`/`authenticated`, granting `SELECT` only, and configuring `RLS` read policies (`USING (true)` on `category`, `USING (is_available = true)` on `products`).
+- Documented the Data API security model and redacted Postman test suite in `README.md`.
+
+### Assignment 8 Verification Screenshots
+![Postman GET all products](image-10.png)
+![Postman GET products under 100 sorted ascending](image-11.png)
+![Postman GET products filtered by category_id](image-12.png)
+![Postman PATCH denied with 401 permission denied](image-13.png)
+![Postman GET confirming price unchanged](image-14.png)
