@@ -23,6 +23,7 @@ CampusStore is a mobile campus-essentials browsing application built with React 
 - **React Native** (Core components: `SafeAreaView` from `react-native-safe-area-context`, `View`, `Text`, `ScrollView`, `TextInput`, `Pressable`, `Image`, `Alert`, `FlatList`, `StyleSheet`)
 - **Expo** (`~58.1.2`)
 - **Expo Router** (`~58.0.35` — `Stack`, `Tabs`, `useRouter`, `useLocalSearchParams`)
+- **Supabase JS SDK** (`@supabase/supabase-js` + PostgreSQL Data API with RLS)
 - **TypeScript / TSX** (strict mode enabled)
 
 ---
@@ -39,17 +40,24 @@ CampusStore is a mobile campus-essentials browsing application built with React 
    npm install
    ```
 
-3. **Run TypeScript type-checking:**
+3. **Configure Supabase environment variables:**
+   Copy `.env.example` to `.env` and add your Supabase **Project URL** and **Publishable key** (`.env` is gitignored and must never be committed):
+   ```env
+   EXPO_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+   EXPO_PUBLIC_SUPABASE_KEY=your-publishable-key
+   ```
+
+4. **Run TypeScript type-checking:**
    ```bash
    npx tsc --noEmit
    ```
 
-4. **Start the Expo development server:**
+5. **Start the Expo development server:**
    ```bash
-   npx expo start
+   npx expo start -c
    ```
 
-5. **Open the application:**
+6. **Open the application:**
    - Scan the QR code using **Expo Go** on Android or iOS.
    - Or press `a` for Android Emulator, `i` for iOS Simulator, or `w` for Web.
 
@@ -59,6 +67,13 @@ CampusStore is a mobile campus-essentials browsing application built with React 
 
 ```text
 CampusStore/
+├── database/
+│   ├── schema.sql                 # Relational PostgreSQL tables, constraints, and RLS setup
+│   ├── seed.sql                   # 5 categories and 16 campus products resolved by name
+│   ├── queries.sql                # SQL query exercises (filter, ILIKE, JOIN, COUNT, UPDATE)
+│   └── permissions.sql            # Read-only grants and RLS policies for anon/authenticated
+├── utils/
+│   └── supabase.ts                # Supabase client & missing-config guard
 ├── assets/
 │   └── images/
 │       └── tabIcons/
@@ -69,16 +84,18 @@ CampusStore/
 │   │   ├── _layout.tsx            # Root Stack navigator (tabs + category/[id])
 │   │   ├── (tabs)/
 │   │   │   ├── _layout.tsx        # Bottom Tab navigator (Home + Explore)
-│   │   │   ├── index.tsx          # Home screen (header, controlled search, category grid)
+│   │   │   ├── index.tsx          # Home screen (live Supabase categories + search preview)
 │   │   │   └── explore.tsx        # Explore tab (campus store hours, pickup desk & info)
 │   │   └── category/
-│   │       └── [id].tsx           # Dynamic category detail screen (FlatList + states)
+│   │       └── [id].tsx           # Dynamic category screen (Promise.all + FlatList + states)
 │   ├── components/
 │   │   ├── CategoryCard.tsx       # Reusable category card with image error fallback
 │   │   └── ProductCard.tsx        # Reusable product card with ₹ price & ADD button
-│   └── data/
-│       ├── categories.ts          # Category type definition & typed category array
-│       └── products.ts            # Product type definition & typed product array
+│   └── types/
+│       ├── category.ts            # Category type definition (string-normalized id)
+│       └── product.ts             # Product type definition (category_id, numeric price)
+├── .env.example
+├── .gitignore
 ├── app.json
 ├── package.json
 ├── tsconfig.json
@@ -102,9 +119,9 @@ Root Stack (_layout.tsx)
 
 ---
 
-## TypeScript Models & `categoryId` Relationship
+## TypeScript Models & `category_id` Relationship
 
-### `Category` (`src/data/categories.ts`)
+### `Category` (`src/types/category.ts`)
 ```ts
 export type Category = {
   id: string;
@@ -113,24 +130,24 @@ export type Category = {
 };
 ```
 
-### `Product` (`src/data/products.ts`)
+### `Product` (`src/types/product.ts`)
 ```ts
 export type Product = {
   id: string;
-  categoryId: string;
   name: string;
-  price: number;
-  quantity: string;
   image: string;
+  category_id: string;
+  quantity: string;
+  price: number;
 };
 ```
 
-### How `categoryId` Connects Categories and Products
-Each `Category` has a unique `id` (for example, `'stationery'`, `'snacks'`, `'study-accessories'`, `'water-bottles'`, `'room-essentials'`). Every `Product` stores a `categoryId` string that references one of those `Category.id` values.
+### How `category_id` Connects Categories and Products
+In PostgreSQL, `public.products.category_id` is a `BIGINT` foreign key referencing `public.category(id)` (`ON DELETE RESTRICT`). When `HomeScreen` fetches categories from Supabase, it normalizes each numeric database `id` to a `string` for Expo Router navigation.
 
-When a student taps a category on the Home screen, Expo Router passes `category.id` as the `[id]` route parameter to `src/app/category/[id].tsx`:
-1. `categories.find((item) => item.id === id)` locates the single matching category object (or `undefined` if the ID is invalid).
-2. `products.filter((product) => product.categoryId === id)` collects all products belonging to that category so they can be rendered inside `FlatList`.
+When a student taps a category on the Home screen, Expo Router passes `category.id` as the `[id]` route parameter to `src/app/category/[id].tsx`, which runs two independent queries concurrently via `Promise.all`:
+1. `supabase.from('category').select('id, name, image').eq('id', numericCategoryId).maybeSingle()` fetches the category header details (returning `null` cleanly if the ID does not exist).
+2. `supabase.from('products').select('id, name, image, category_id, quantity, price').eq('category_id', numericCategoryId).order('id', { ascending: true })` fetches only products matching that `category_id` on the server.
 
 ---
 
@@ -138,16 +155,16 @@ When a student taps a category on the Home screen, Expo Router passes `category.
 
 | Test Case | Steps | Expected Result |
 |---|---|---|
-| Open app | Launch CampusStore | Opens directly to Home tab with CampusStore header, search bar, and 5 category cards |
-| Type in search | Enter `"notebook"` in search bar | Clear button appears; `"Searching for: notebook"` preview renders |
-| Clear search | Tap `Clear` button | Search input empties; Clear button and search preview disappear |
-| Open valid category | Tap `Stationery` on Home | Navigates to `/category/stationery`; header shows `Stationery`; 3 products render in 2 columns |
-| Open invalid ID | Open `/category/unknown-id` | Displays `"Category not found"` view with `Go Back` button; app does not crash |
-| Valid empty category | Temporarily filter `categoryProducts` to `[]` or add a category with 0 products | Displays dashed `"No products available yet"` empty-state card via `ListEmptyComponent` |
+| Open app | Launch CampusStore with valid `.env` | Opens directly to Home tab and loads live categories from Supabase |
+| Missing `.env` config | Start Expo without `EXPO_PUBLIC_SUPABASE_URL` / `KEY` | Displays readable `"Could not load categories"` error card with `Retry` without crashing |
+| Type & clear search | Enter `"notebook"`, then tap `Clear` | `"Searching for: notebook"` preview renders, then disappears on `Clear` |
+| Open populated category | Tap `Stationery` (`3`) on Home | Fetches category + 5 products via `Promise.all`; renders 2-column `FlatList` with equal-width cards and layout-only spacer for odd count |
+| Live DB update | Update a product's name or price in Supabase and reopen its category | Updated details appear immediately without editing source files |
+| Open invalid ID | Open `/category/999999` or `/category/abc` | Displays `"Category not found"` view with `Go Back` button without crashing |
+| Valid empty category | Open a category with zero available products | Header shows `0 products available` and `ListEmptyComponent` renders `"No products available yet"` |
 | Press `ADD` | Tap `ADD` on any product card | Displays `Alert` with the exact product name and `"Cart functionality coming soon!"` |
-| Back navigation | Tap header Back button on category screen | Returns cleanly to the Home tab |
-| Switch tabs | Tap `Explore` tab, then `Home` tab | Both tab screens render cleanly and preserve navigation state |
-| Image failure fallback | Provide an unreachable image URL | `onError` triggers fallback box with item initials; app does not crash |
+| Back & tab navigation | Tap header Back, then switch `Explore` / `Home` | Returns cleanly to previous screen; both tabs remain responsive |
+| Image failure fallback | Provide an unreachable image URL or test offline | `onError` triggers fallback box with item initials; app does not crash |
 
 ---
 
@@ -259,26 +276,6 @@ Set two Postman headers on every request (never commit actual values):
 ![Postman PATCH denied with 401 permission denied](image-13.png)
 ![Postman GET confirming price unchanged](image-14.png)
 
----
-
-## Live Categories & Supabase SDK Setup (Assignment 9)
-
-Home now fetches campus categories directly from Supabase using `@supabase/supabase-js`.
-
-### Environment Setup (`.env`)
-Copy `.env.example` to `.env` in `CampusStore/` and fill in your Supabase **Project URL** and **Publishable key** (`.env` is gitignored and must never be committed):
-
-```env
-EXPO_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
-EXPO_PUBLIC_SUPABASE_KEY=your-publishable-key
-```
-
-### Key Implementation Details
-- **`utils/supabase.ts`:** Reads `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` and exports `supabase` plus `supabaseConfigError` so missing configuration renders a clear on-screen error instead of crashing.
-- **`src/types/category.ts`:** Houses the `Category` type (`id: string`, `name: string`, `image: string`).
-- **`src/app/(tabs)/index.tsx`:** Uses `useState` and `useEffect` (with an `isMounted` cleanup guard) to select `id, name, image` ordered by `id`, normalize numeric IDs to strings (`String(item.id)`), and render distinct loading, error (with Retry), empty catalogue, and live `CategoryCard` grid states.
-- **Intermediate A9 Checkpoint:** `src/app/category/[id].tsx` temporarily retains A5 local product data aligned to the seeded database category IDs (`3`–`7`). Full migration of `CategoryScreen` and removal of `src/data/` is completed in Assignment 10.
-
 ### Milestone Change Summary (A9)
 - Installed `@supabase/supabase-js` and created `utils/supabase.ts` using `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` with non-crashing missing-config error handling.
 - Moved `Category` to `src/types/category.ts` and updated `CategoryCard` to use the typed model.
@@ -288,4 +285,32 @@ EXPO_PUBLIC_SUPABASE_KEY=your-publishable-key
 ![Missing .env configuration error state](image-15.png)
 ![Live categories fetched from Supabase on Home screen](image-16.png)
 
+---
 
+## Live Product Catalogue & Final Polish (Assignment 10)
+
+CampusStore is now fully migrated to live Supabase queries with zero bundled catalogue arrays.
+
+### Key Implementation Details
+- **`src/types/product.ts`:** Defines `Product` with `id`, `name`, `image`, `category_id` (replacing local `categoryId`), `quantity`, and numeric `price`.
+- **`src/app/category/[id].tsx`:**
+  - Uses `useEffect` depending on `[categoryId, retryCount]` to reset stale state whenever the route changes and guard against stale async responses (`isActive`).
+  - Fetches category details with `.maybeSingle()` and filtered products with `.eq('category_id', numericCategoryId)` concurrently using `Promise.all`.
+  - Normalizes database IDs (`String(...)`) and prices (`Number(...)`).
+  - Separates **loading**, **request/config error** (with Retry), **category not found** (invalid/unknown ID), and **valid empty category** (`ListEmptyComponent`) states.
+  - Preserves a balanced two-column `FlatList` for odd product counts using a layout-only empty spacer (`isSpacer: true`) without adding fake products or inflating the header product count.
+- **Removed Local Mock Files:** Deleted `src/data/categories.ts` and `src/data/products.ts`.
+- **Known Limitations:** Remote product and category images load from external HTTPS URLs (Unsplash); if a device is offline or a remote host is temporarily unreachable, `CategoryCard` and `ProductCard` gracefully display an initials fallback box via `onError` instead of crashing.
+
+### Milestone Change Summary (A10)
+- Added `src/types/product.ts` (`category_id` + numeric `price`) and updated `ProductCard.tsx`.
+- Migrated `src/app/category/[id].tsx` to live Supabase `Promise.all` queries (`maybeSingle` + server-side `eq`), full async state handling, and odd-count layout spacer.
+- Deleted `src/data/categories.ts` and `src/data/products.ts`.
+- Adjusted bottom tab bar padding in `src/app/(tabs)/_layout.tsx` and updated `README.md` for final delivery.
+
+### Assignment 10 Verification Screenshots
+
+![Live Stationery category with 5 products and equal-width odd-count card](image-17.png)
+![Live price update in Supabase reflected in CampusStore](image-18.png)
+![Invalid category ID 999999 showing Category not found](image-19.png)
+![Product-specific ADD placeholder Alert](image-20.png)

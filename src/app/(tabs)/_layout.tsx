@@ -45,8 +45,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopColor: '#E5E0D5',
     borderTopWidth: 1,
-    height: 62,
-    paddingBottom: 8,
+    height: 66,
+    paddingBottom: 10,
     paddingTop: 6,
   },
   tabLabel: {

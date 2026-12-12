@@ -1,31 +1,172 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProductCard } from '@/components/ProductCard';
-import { categories } from '@/data/categories';
-import { Product, products } from '@/data/products';
+import { Category } from '@/types/category';
+import { Product } from '@/types/product';
+import { supabase, supabaseConfigError } from '../../../utils/supabase';
 
-const categoryDescriptions: Record<string, string> = {
-  '3': 'Notebooks, pens, and study supplies ready for lectures and labs.',
-  '4': 'Quick energy bites and chilled drinks for busy campus breaks.',
-  '5': 'Practical desk gear to keep late-night study sessions comfortable.',
-  '6': 'Reusable bottles and insulated flasks built for long days on campus.',
-  '7': 'Everyday dorm and hostel items to keep your space organized.',
-};
+type ProductGridItem =
+  | (Product & { isSpacer?: false })
+  | { id: string; isSpacer: true };
 
 export default function CategoryScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id } = useLocalSearchParams<{ id?: string | string[] }>();
   const router = useRouter();
 
-  const category = categories.find((item) => item.id === id);
-  const categoryProducts = products.filter((product) => product.categoryId === id);
+  const categoryId = Array.isArray(id) ? id[0] : id;
+
+  const [category, setCategory] = useState<Category | null>(null);
+  const [categoryProducts, setCategoryProducts] = useState<Product[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadCategoryAndProducts() {
+      // Reset stale state whenever route parameter changes.
+      setCategory(null);
+      setCategoryProducts([]);
+      setErrorMessage(null);
+
+      if (!categoryId || !/^\d+$/.test(categoryId)) {
+        setIsLoading(false);
+        return;
+      }
+
+      const numericCategoryId = Number(categoryId);
+      if (!Number.isSafeInteger(numericCategoryId) || numericCategoryId <= 0) {
+        setIsLoading(false);
+        return;
+      }
+
+      if (supabaseConfigError || !supabase) {
+        setErrorMessage(supabaseConfigError ?? 'Supabase client is not configured.');
+        setIsLoading(false);
+        return;
+      }
+
+      setIsLoading(true);
+
+      const [categoryRes, productsRes] = await Promise.all([
+        supabase
+          .from('category')
+          .select('id, name, image')
+          .eq('id', numericCategoryId)
+          .maybeSingle(),
+        supabase
+          .from('products')
+          .select('id, name, image, category_id, quantity, price')
+          .eq('category_id', numericCategoryId)
+          .order('id', { ascending: true }),
+      ]);
+
+      if (!isActive) {
+        return;
+      }
+
+      if (categoryRes.error || productsRes.error) {
+        const message =
+          categoryRes.error?.message ||
+          productsRes.error?.message ||
+          'Unable to load products from Supabase.';
+        setErrorMessage(message);
+        setIsLoading(false);
+        return;
+      }
+
+      if (!categoryRes.data) {
+        setCategory(null);
+        setCategoryProducts([]);
+        setIsLoading(false);
+        return;
+      }
+
+      const normalizedCategory: Category = {
+        id: String(categoryRes.data.id),
+        name: categoryRes.data.name ?? 'Category',
+        image: categoryRes.data.image ?? '',
+      };
+
+      const normalizedProducts: Product[] = (productsRes.data ?? []).map((item) => ({
+        id: String(item.id),
+        name: item.name ?? 'Unnamed Product',
+        image: item.image ?? '',
+        category_id: String(item.category_id),
+        quantity: item.quantity ?? '',
+        price: Number(item.price),
+      }));
+
+      setCategory(normalizedCategory);
+      setCategoryProducts(normalizedProducts);
+      setIsLoading(false);
+    }
+
+    loadCategoryAndProducts();
+
+    return () => {
+      isActive = false;
+    };
+  }, [categoryId, retryCount]);
 
   function handleAddProduct(product: Product) {
     Alert.alert(product.name, 'Cart functionality coming soon!');
   }
 
-  // Separate error view when the route ID does not match any known category.
+  function handleRetry() {
+    setRetryCount((prev) => prev + 1);
+  }
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+        <Stack.Screen options={{ title: 'Category' }} />
+        <View style={styles.centeredContainer}>
+          <View style={styles.statusCard}>
+            <Text style={styles.statusTitle}>Loading products...</Text>
+            <Text style={styles.statusText}>
+              Fetching category details and products from Supabase.
+            </Text>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+        <Stack.Screen options={{ title: 'Category' }} />
+        <View style={styles.centeredContainer}>
+          <View style={[styles.statusCard, styles.errorCard]}>
+            <Text style={styles.errorBadge}>REQUEST ERROR</Text>
+            <Text style={styles.statusTitle}>Could not load category</Text>
+            <Text style={styles.statusText}>{errorMessage}</Text>
+            <View style={styles.errorActions}>
+              <Pressable
+                onPress={handleRetry}
+                style={({ pressed }) => [styles.actionButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.actionButtonText}>Retry</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.back()}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>Go Back</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // Separate error view when the route ID does not match any category in Supabase.
   if (!category) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
@@ -49,9 +190,11 @@ export default function CategoryScreen() {
     );
   }
 
-  const description =
-    categoryDescriptions[category.id] ??
-    'Browse campus essentials stocked for students in this category.';
+  // Add a layout-only empty cell when product count is odd so the last card keeps 48% width.
+  const gridData: ProductGridItem[] =
+    categoryProducts.length % 2 === 1
+      ? [...categoryProducts, { id: 'layout-spacer', isSpacer: true }]
+      : categoryProducts;
 
   const renderHeader = () => (
     <View style={styles.headerCard}>
@@ -60,7 +203,9 @@ export default function CategoryScreen() {
       <Text style={styles.productCount}>
         {categoryProducts.length} {categoryProducts.length === 1 ? 'product' : 'products'} available
       </Text>
-      <Text style={styles.categoryDescription}>{description}</Text>
+      <Text style={styles.categoryDescription}>
+        Live campus inventory for {category.name}, updated directly from Supabase.
+      </Text>
     </View>
   );
 
@@ -70,8 +215,8 @@ export default function CategoryScreen() {
       <Text style={styles.emptyBadge}>OUT OF STOCK</Text>
       <Text style={styles.emptyTitle}>No products available yet</Text>
       <Text style={styles.emptyText}>
-        There are currently no products listed under {category.name}. Please check back soon or
-        explore another category.
+        There are currently no available products listed under {category.name}. Please check back
+        soon or explore another category.
       </Text>
       <Pressable
         onPress={() => router.back()}
@@ -86,8 +231,14 @@ export default function CategoryScreen() {
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
       <Stack.Screen options={{ title: category?.name ?? 'Category' }} />
       <FlatList
-        data={categoryProducts}
-        renderItem={({ item }) => <ProductCard product={item} onAdd={handleAddProduct} />}
+        data={gridData}
+        renderItem={({ item }) =>
+          item.isSpacer ? (
+            <View style={styles.spacerCard} />
+          ) : (
+            <ProductCard product={item} onAdd={handleAddProduct} />
+          )
+        }
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={styles.columnWrapper}
@@ -112,6 +263,10 @@ const styles = StyleSheet.create({
   },
   columnWrapper: {
     justifyContent: 'space-between',
+  },
+  spacerCard: {
+    width: '48%',
+    marginBottom: 14,
   },
   headerCard: {
     backgroundColor: '#FFFFFF',
@@ -191,6 +346,39 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 20,
   },
+  statusCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E5E0D5',
+    padding: 22,
+    gap: 8,
+  },
+  errorCard: {
+    backgroundColor: '#FFF7F5',
+    borderColor: '#E7B4A8',
+  },
+  errorBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B4432C',
+    letterSpacing: 0.8,
+  },
+  statusTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1B3B2B',
+  },
+  statusText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#5C6B63',
+  },
+  errorActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
   notFoundCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -223,6 +411,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 18,
     paddingVertical: 10,
+  },
+  secondaryButton: {
+    marginTop: 8,
+    backgroundColor: '#EDE9DF',
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  secondaryButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1B3B2B',
   },
   buttonPressed: {
     opacity: 0.8,
