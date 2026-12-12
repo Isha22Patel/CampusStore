@@ -185,3 +185,31 @@ public.category (1) ────────< public.products (many)
 ![NOT NULL constraint check](image-1.png)
 ![Negative price CHECK constraint](image-2.png)
 ![Foreign key constraint check](image-3.png)
+
+---
+
+## Seed Data & SQL Exercises (Assignment 7)
+
+Reproducible catalogue seeding and verification queries are stored in [`database/seed.sql`](database/seed.sql) and [`database/queries.sql`](database/queries.sql).
+
+- **Categories (5):** `Stationery`, `Snacks & Beverages`, `Study Accessories`, `Water Bottles`, `Room Essentials`.
+- **Products (16):** Distributed across all 5 categories (`Stationery`: 5, `Snacks & Beverages`: 3, `Study Accessories`: 3, `Water Bottles`: 2, `Room Essentials`: 3), ensuring multiple odd-count categories for grid testing and items priced below ₹100 for filter queries.
+- **Referential Resolution:** Product inserts look up `category.id` dynamically by category `name` rather than hardcoding sequential numeric IDs.
+- **SQL Exercises Covered (`database/queries.sql`):** Listing all categories and products, filtering by category, `ILIKE` partial name search, `price < 100` sorted ascending, `INNER JOIN` with category names, `LEFT JOIN` + `GROUP BY` counts including empty categories, and a targeted `UPDATE` with `SELECT` verification.
+
+### Milestone Change Summary (A7)
+- Added `database/seed.sql` (5 campus categories + 16 products resolved via category names).
+- Added `database/queries.sql` answering all 7 SQL query exercises.
+- Documented A7 seed coverage and SQL exercises in `README.md`. The mobile app remains on A5 local data until Assignment 9.
+
+![alt text](image-4.png)
+
+![alt text](image-5.png)
+
+![alt text](image-6.png)
+
+![alt text](image-7.png)
+
+![alt text](image-8.png)
+
+![alt text](image-9.png)
